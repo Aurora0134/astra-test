@@ -28,6 +28,15 @@ export const KEYWORD_MODES = Object.freeze({
 // 问答 A 的约定问候语，字符逐字固定（含全角波浪线、∠、・、ω、⌒、☆ 与括号内的半角空格）。
 export const CIALLO_KEYWORD = 'Ciallo～(∠・ω< )⌒☆';
 
+// 问答 A 结尾的星号允许空心（☆ U+2606）与实心（★ U+2605）两种写法，其余字符仍逐字固定。
+export const CIALLO_STAR_VARIANTS = Object.freeze(['☆', '★']);
+
+// 把两种星号归一到同一个比较字符，只作用于声明了星号变体的判定。
+export function unifyStarVariants(text) {
+  if (typeof text !== 'string') return '';
+  return text.replace(/[★☆]/g, '☆');
+}
+
 // 问答 C 的约定姓名。
 export const PRIME_MINISTER_KEYWORD = '高市早苗';
 
@@ -38,7 +47,8 @@ export const DINGDONG_CHARACTERS = Object.freeze(['大', '狗', '叫']);
 const CIALLO_EXPECTATION = Object.freeze({
   mode: KEYWORD_MODES.SEQUENCE,
   keyword: CIALLO_KEYWORD,
-  ignoreWhitespace: true
+  ignoreWhitespace: true,
+  unifyStarVariants: true
 });
 
 const DINGDONG_EXPECTATION = Object.freeze({
@@ -135,7 +145,7 @@ export function stripWhitespace(text) {
 }
 
 // 关键词命中判断，只按配置的规则判定，不做任何字面归一化（不做大小写、全半角、繁简转换）。
-// sequence：包含判断；ignoreWhitespace 为真时，未命中再对「去掉全部空白」的两侧做包含判断。
+// sequence：包含判断；unifyStarVariants 为真时先按星号变体归一；ignoreWhitespace 为真时，未命中再对「去掉全部空白」的两侧做包含判断。
 // characters：要求每个字都出现，不要求连续、不要求成词。
 export function matchesExpectation(text, expectation) {
   if (typeof text !== 'string' || text === '') return false;
@@ -150,11 +160,14 @@ export function matchesExpectation(text, expectation) {
   }
   const keyword = typeof expect.keyword === 'string' ? expect.keyword : '';
   if (keyword === '') return false;
-  if (text.indexOf(keyword) !== -1) return true;
+  const unifyStars = expect.unifyStarVariants === true;
+  const target = unifyStars ? unifyStarVariants(keyword) : keyword;
+  const source = unifyStars ? unifyStarVariants(text) : text;
+  if (source.indexOf(target) !== -1) return true;
   if (expect.ignoreWhitespace !== true) return false;
-  const compactKeyword = stripWhitespace(keyword);
+  const compactKeyword = stripWhitespace(target);
   if (compactKeyword === '') return false;
-  return stripWhitespace(text).indexOf(compactKeyword) !== -1;
+  return stripWhitespace(source).indexOf(compactKeyword) !== -1;
 }
 
 // 问答项判定：命中为通过，未命中为未通过。正文为空属于输出异常，由 resolveStatus 先行拦截。
